@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Register — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div class="auth-page">
+  <div class="auth-left">
+    <div class="auth-logo">
+      <div class="logo-circle">🏟️</div>
+      <h1>BINUS Sport</h1>
+      <p>@Malang Facility Booking</p>
+    </div>
+    <div class="auth-features">
+      <div class="auth-feature"><span class="auth-feature-icon">🎓</span><span class="auth-feature-text">For students, lecturers &amp; staff</span></div>
+      <div class="auth-feature"><span class="auth-feature-icon">🔒</span><span class="auth-feature-text">Secure NIM/ID verification</span></div>
+      <div class="auth-feature"><span class="auth-feature-icon">🆓</span><span class="auth-feature-text">Free to use for BINUS members</span></div>
+      <div class="auth-feature"><span class="auth-feature-icon">📱</span><span class="auth-feature-text">Access from any device</span></div>
+    </div>
+  </div>
+
+  <div class="auth-right">
+    <div class="auth-box">
+      <div style="margin-bottom:2rem">
+        <a href="../index.html" style="color:#84A282;font-size:.85rem;font-weight:600">← Back to Home</a>
+      </div>
+      <h2>Create Account</h2>
+      <p class="auth-sub">Join BINUS Sport Facility Booking System.</p>
+
+      <div id="regError" class="alert alert-error" style="display:none"></div>
+      <div id="regSuccess" class="alert alert-success" style="display:none"></div>
+
+      <form id="registerForm" novalidate>
+        <div class="form-group">
+          <label class="form-label">Account Type</label>
+          <select id="userType" class="form-control" required>
+            <option value="">— Select your role —</option>
+            <option value="mahasiswa">Mahasiswa (Student)</option>
+            <option value="dosen">Dosen (Lecturer)</option>
+            <option value="staf">Staf (Staff)</option>
+          </select>
+          <div class="invalid-feedback">Please select your role.</div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="nim">NIM / Employee ID</label>
+          <input type="text" id="nim" class="form-control" placeholder="Enter your ID" required />
+          <div class="form-hint" id="nimHint">Select your role first.</div>
+          <div class="invalid-feedback" id="nimError">Invalid NIM/ID format.</div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="fullName">Full Name</label>
+          <input type="text" id="fullName" class="form-control" placeholder="Enter your full name" required />
+          <div class="invalid-feedback">Please enter your full name.</div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="email">Email Address</label>
+          <input type="email" id="email" class="form-control" placeholder="your@email.com" required />
+          <div class="invalid-feedback">Please enter a valid email address.</div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <div style="position:relative">
+            <input type="password" id="password" class="form-control" placeholder="Min. 6 characters" required />
+            <button type="button" id="togglePwd" style="position:absolute;right:.8rem;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--gray400);font-size:.85rem">Show</button>
+          </div>
+          <div class="invalid-feedback">Password must be at least 6 characters.</div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="confirmPassword">Confirm Password</label>
+          <input type="password" id="confirmPassword" class="form-control" placeholder="Re-enter your password" required />
+          <div class="invalid-feedback">Passwords do not match.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg mt-2" id="regBtn">Create Account</button>
+      </form>
+
+      <p style="text-align:center;margin-top:1.5rem;font-size:.88rem;color:var(--gray400)">
+        Already have an account? <a href="login.html" class="auth-link">Sign in here</a>
+      </p>
+    </div>
+  </div>
+</div>
+
+<script src="../js/db.js"></script>
+<script src="../js/auth.js"></script>
+<script>
+  DB.seed();
+  Auth.redirectIfLoggedIn();
+
+  const hints = {
+    mahasiswa: '10-digit number, e.g. 2502012345',
+    dosen:     'Letter + 4 digits, e.g. L3456',
+    staf:      'Letter + 4 digits, e.g. S1234',
+  };
+
+  document.getElementById('userType').addEventListener('change', function() {
+    const type = this.value;
+    document.getElementById('nimHint').textContent = type ? hints[type] : 'Select your role first.';
+    document.getElementById('nim').placeholder = type ? hints[type] : 'Enter your ID';
+  });
+
+  document.getElementById('togglePwd').addEventListener('click', function() {
+    const inp = document.getElementById('password');
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    this.textContent = show ? 'Hide' : 'Show';
+  });
+
+  document.getElementById('registerForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const errBox     = document.getElementById('regError');
+    const successBox = document.getElementById('regSuccess');
+    errBox.style.display = 'none';
+    successBox.style.display = 'none';
+
+    const userType = document.getElementById('userType').value;
+    const nim      = document.getElementById('nim').value.trim();
+    const name     = document.getElementById('fullName').value.trim();
+    const email    = document.getElementById('email').value.trim();
+    const pwd      = document.getElementById('password').value;
+    const cpwd     = document.getElementById('confirmPassword').value;
+
+    let valid = true;
+    const setErr = (id, msg) => {
+      const el = document.getElementById(id);
+      el.classList.add('is-invalid');
+      if (msg) { const fb = el.nextElementSibling; if (fb && fb.classList.contains('invalid-feedback')) { fb.textContent = msg; fb.style.display='block'; } }
+      valid = false;
+    };
+    const clearErr = (id) => { const el = document.getElementById(id); el.classList.remove('is-invalid'); };
+
+    if (!userType) { setErr('userType'); } else clearErr('userType');
+    if (!nim) { setErr('nim', 'Please enter your NIM/ID.'); }
+    else if (userType && !Auth.validateNim(nim, userType)) { setErr('nim', 'Invalid format. ' + Auth.nimHint(userType)); }
+    else clearErr('nim');
+    if (!name)  { setErr('fullName'); } else clearErr('fullName');
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setErr('email'); } else clearErr('email');
+    if (!pwd || pwd.length < 6) { setErr('password', 'Password must be at least 6 characters.'); } else clearErr('password');
+    if (pwd !== cpwd) { setErr('confirmPassword', 'Passwords do not match.'); } else clearErr('confirmPassword');
+    if (!valid) return;
+
+    const btn = document.getElementById('regBtn');
+    btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Creating account…';
+
+    setTimeout(() => {
+      const result = Auth.register({ userType, nim, name, email, password: pwd });
+      if (result.ok) {
+        successBox.style.display = 'flex';
+        successBox.textContent = 'Account created successfully! Redirecting to login…';
+        setTimeout(() => { window.location.href = 'login.html'; }, 1800);
+      } else {
+        errBox.style.display = 'flex';
+        errBox.textContent = result.message;
+        btn.disabled = false; btn.textContent = 'Create Account';
+      }
+    }, 400);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book a Court — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main-content">
+    <div class="page-content">
+      <div class="page-header">
+        <h2>Book a Court</h2>
+        <p>Select a facility, date, and 1-hour time slot to make your reservation.</p>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 380px;gap:1.5rem" id="bookingLayout">
+        <!-- Left: form -->
+        <div>
+          <div class="card">
+            <div class="card-header"><h3>Booking Details</h3></div>
+            <div class="card-body">
+              <div class="form-group">
+                <label class="form-label">Select Facility</label>
+                <div id="facilityPicker" style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem"></div>
+              </div>
+
+              <div class="form-group mt-3">
+                <label class="form-label" for="bookDate">Select Date</label>
+                <input type="date" id="bookDate" class="form-control" />
+                <div class="form-hint">Operating hours: 06:00 – 19:00</div>
+              </div>
+
+              <div class="form-group mt-3" id="slotSection" style="display:none">
+                <label class="form-label">Select Time Slot</label>
+                <div class="schedule-grid" id="slotGrid"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: summary -->
+        <div>
+          <div class="card" style="position:sticky;top:80px">
+            <div class="card-header"><h3>Booking Summary</h3></div>
+            <div class="card-body">
+              <div class="booking-detail" id="summaryDetail">
+                <div class="detail-row"><span class="detail-label">Facility</span><span class="detail-value" id="sumFacility">—</span></div>
+                <div class="detail-row"><span class="detail-label">Date</span><span class="detail-value" id="sumDate">—</span></div>
+                <div class="detail-row"><span class="detail-label">Time</span><span class="detail-value" id="sumTime">—</span></div>
+                <div class="detail-row"><span class="detail-label">Duration</span><span class="detail-value">1 Hour</span></div>
+                <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value"><span class="badge badge-warning">Pending</span></span></div>
+              </div>
+            </div>
+            <div class="card-footer">
+              <button class="btn btn-primary btn-block btn-lg" id="confirmBtn" disabled onclick="submitBooking()">
+                Confirm Booking
+              </button>
+              <p style="font-size:.75rem;color:var(--gray400);text-align:center;margin-top:.6rem">
+                One booking per time slot per person.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../../js/db.js"></script>
+<script src="../../js/auth.js"></script>
+<script src="../../js/utils.js"></script>
+<script src="../../js/sidebar.js"></script>
+<script>
+  DB.seed();
+  if (!Auth.requireAuth()) throw 0;
+  Sidebar.init({ page: 'booking', title: 'Book a Court', subtitle: 'Reserve your slot' });
+
+  const user = Auth.currentUser();
+  let selectedFacilityId = null;
+  let selectedDate = null;
+  let selectedSlot = null;
+
+  // Responsive layout
+  if (window.innerWidth < 900) {
+    document.getElementById('bookingLayout').style.gridTemplateColumns = '1fr';
+  }
+
+  // Facility picker
+  const picker = document.getElementById('facilityPicker');
+  DB.facilities.active().forEach(f => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'facility-pick-btn';
+    btn.dataset.id = f.id;
+    btn.innerHTML = `<span style="font-size:1.5rem">${Utils.facilityIcon(f.type)}</span><span style="font-size:.82rem;font-weight:600">${f.name}</span>`;
+    btn.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:.8rem .5rem;border:2px solid var(--gray200);border-radius:var(--radius);background:var(--white);cursor:pointer;transition:all .2s;';
+    btn.addEventListener('click', () => selectFacility(f.id));
+    picker.appendChild(btn);
+  });
+
+  // Pre-fill from URL params
+  const params = new URLSearchParams(window.location.search);
+  const preDate = params.get('date');
+  const preTime = params.get('time');
+  const preFac  = params.get('facility');
+
+  // Set min date to today
+  const dateInput = document.getElementById('bookDate');
+  dateInput.min = Utils.todayStr();
+  dateInput.value = preDate || Utils.todayStr();
+  selectedDate = dateInput.value;
+
+  if (preFac) selectFacility(preFac);
+  if (preTime) { selectedSlot = preTime; updateSummary(); }
+
+  dateInput.addEventListener('change', function() {
+    selectedDate = this.value;
+    selectedSlot = null;
+    if (selectedFacilityId) loadSlots();
+    updateSummary();
+  });
+
+  function selectFacility(id) {
+    selectedFacilityId = id;
+    selectedSlot = null;
+    document.querySelectorAll('.facility-pick-btn').forEach(b => {
+      const active = b.dataset.id === id;
+      b.style.borderColor = active ? 'var(--emerald)' : 'var(--gray200)';
+      b.style.background  = active ? 'var(--softgreen)' : 'var(--white)';
+    });
+    document.getElementById('sumFacility').textContent = DB.facilities.byId(id)?.name || '—';
+    loadSlots();
+    updateSummary();
+  }
+
+  function loadSlots() {
+    const slotSection = document.getElementById('slotSection');
+    const slotGrid    = document.getElementById('slotGrid');
+    slotSection.style.display = 'block';
+    slotGrid.innerHTML = '';
+
+    if (!selectedDate) return;
+    const slots = DB.schedules.getSlots(selectedFacilityId, selectedDate);
+    if (!slots.length) {
+      slotGrid.innerHTML = '<div class="alert alert-warning">This facility is closed on the selected date.</div>';
+      return;
+    }
+
+    slots.forEach(s => {
+      const taken     = DB.bookings.isSlotTaken(selectedFacilityId, selectedDate, s);
+      const conflict  = !taken && DB.bookings.userHasConflict(user.id, selectedDate, s);
+      const isPastSlot = Utils.isPast(selectedDate, s);
+      const disabled  = taken || conflict || isPastSlot;
+
+      const div = document.createElement('div');
+      div.className = `time-slot ${disabled ? 'booked' : (s === selectedSlot ? 'selected' : 'available')}`;
+      div.innerHTML = `
+        <span class="slot-time">${Utils.formatTime(s)}</span>
+        <span class="slot-status">${taken ? '🔒 Booked' : conflict ? '⚠ You have a conflict' : isPastSlot ? '⏰ Past' : '✓ Available'}</span>
+      `;
+      if (!disabled) {
+        div.addEventListener('click', () => {
+          selectedSlot = s;
+          loadSlots();
+          updateSummary();
+        });
+      }
+      slotGrid.appendChild(div);
+    });
+  }
+
+  function updateSummary() {
+    const fac = selectedFacilityId ? DB.facilities.byId(selectedFacilityId) : null;
+    document.getElementById('sumFacility').textContent = fac?.name || '—';
+    document.getElementById('sumDate').textContent = selectedDate ? Utils.formatDate(selectedDate) : '—';
+    document.getElementById('sumTime').textContent = selectedSlot ? Utils.formatTime(selectedSlot) : '—';
+    document.getElementById('confirmBtn').disabled = !(selectedFacilityId && selectedDate && selectedSlot);
+  }
+
+  function submitBooking() {
+    if (!selectedFacilityId || !selectedDate || !selectedSlot) return;
+
+    // Final double-check
+    if (DB.bookings.isSlotTaken(selectedFacilityId, selectedDate, selectedSlot)) {
+      Utils.showToast('This slot was just booked by someone else. Please choose another.', 'error');
+      loadSlots(); return;
+    }
+    if (DB.bookings.userHasConflict(user.id, selectedDate, selectedSlot)) {
+      Utils.showToast('You already have a booking at this time slot.', 'error');
+      return;
+    }
+
+    const fac = DB.facilities.byId(selectedFacilityId);
+    Utils.showModal(
+      'Confirm Booking',
+      `<div class="booking-detail">
+        <div class="detail-row"><span class="detail-label">Facility</span><span class="detail-value">${fac.name}</span></div>
+        <div class="detail-row"><span class="detail-label">Date</span><span class="detail-value">${Utils.formatDate(selectedDate)}</span></div>
+        <div class="detail-row"><span class="detail-label">Time</span><span class="detail-value">${Utils.formatTime(selectedSlot)}</span></div>
+        <div class="detail-row"><span class="detail-label">Duration</span><span class="detail-value">1 Hour</span></div>
+      </div>`,
+      () => {
+        const booking = DB.bookings.add({
+          userId: user.id,
+          facilityId: selectedFacilityId,
+          bookingDate: selectedDate,
+          startTime: selectedSlot,
+          endTime: String(parseInt(selectedSlot) + 1).padStart(2,'0') + ':00',
+          bookingStatus: 'confirmed',
+        });
+        Utils.showToast('Booking confirmed! ID: ' + booking.id, 'success');
+        setTimeout(() => { window.location.href = 'my-reservations.html'; }, 1500);
+      },
+      'Confirm Booking'
+    );
+  }
+</script>
+</body>
+</html>

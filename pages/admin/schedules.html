@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Schedule Management — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main-content">
+    <div class="page-content">
+      <div class="page-header"><h2>Schedule Management</h2><p>Set operating hours and open/close facilities per day.</p></div>
+
+      <div class="form-group" style="max-width:280px;margin-bottom:1.5rem">
+        <label class="form-label">Select Facility</label>
+        <select id="facilitySelect" class="form-control" onchange="renderSchedule()">
+          <option value="">— Choose facility —</option>
+        </select>
+      </div>
+
+      <div id="scheduleTable"></div>
+    </div>
+  </div>
+</div>
+
+<script src="../../js/db.js"></script>
+<script src="../../js/auth.js"></script>
+<script src="../../js/utils.js"></script>
+<script src="../../js/sidebar.js"></script>
+<script>
+  DB.seed();
+  if (!Auth.requireAdmin()) throw 0;
+  Sidebar.init({ page: 'schedules', title: 'Schedule Management', subtitle: 'Operating hours' });
+
+  const sel = document.getElementById('facilitySelect');
+  DB.facilities.all().forEach(f => {
+    const opt = document.createElement('option');
+    opt.value = f.id; opt.textContent = f.name;
+    sel.appendChild(opt);
+  });
+
+  const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+  function renderSchedule() {
+    const facId = sel.value;
+    const container = document.getElementById('scheduleTable');
+    if (!facId) { container.innerHTML = ''; return; }
+
+    const fac = DB.facilities.byId(facId);
+    const rows = DAYS.map(day => {
+      const s = DB.schedules.forFacilityDay(facId, day);
+      if (!s) return '';
+      return `<tr>
+        <td style="font-weight:600">${day}</td>
+        <td>
+          <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer">
+            <input type="checkbox" id="open_${day}" ${s.isOpen ? 'checked' : ''} onchange="toggleDay('${s.id}','${day}','${facId}')" />
+            <span>${s.isOpen ? 'Open' : 'Closed'}</span>
+          </label>
+        </td>
+        <td>
+          <select id="open_time_${day}" class="form-control" style="width:110px" onchange="saveTime('${s.id}','${day}')" ${!s.isOpen ? 'disabled' : ''}>
+            ${Array.from({length:14}, (_,i) => i+5).map(h => `<option value="${String(h).padStart(2,'0')}:00" ${s.openingTime === String(h).padStart(2,'0')+':00' ? 'selected' : ''}>${String(h).padStart(2,'0')}:00</option>`).join('')}
+          </select>
+        </td>
+        <td>
+          <select id="close_time_${day}" class="form-control" style="width:110px" onchange="saveTime('${s.id}','${day}')" ${!s.isOpen ? 'disabled' : ''}>
+            ${Array.from({length:14}, (_,i) => i+6).map(h => `<option value="${String(h).padStart(2,'0')}:00" ${s.closingTime === String(h).padStart(2,'0')+':00' ? 'selected' : ''}>${String(h).padStart(2,'0')}:00</option>`).join('')}
+          </select>
+        </td>
+        <td>
+          <span class="badge ${s.isOpen ? 'badge-active' : 'badge-inactive'}">${s.isOpen ? Math.floor((parseInt(s.closingTime) - parseInt(s.openingTime))) + ' slots' : 'Closed'}</span>
+        </td>
+      </tr>`;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <h3>${Utils.facilityIcon(fac.type)} ${fac.name} — Weekly Schedule</h3>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Day</th><th>Open?</th><th>Opening Time</th><th>Closing Time</th><th>Slots</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <div class="card-footer">
+          <p style="font-size:.8rem;color:var(--gray400)">Changes are saved automatically. Each slot is 1 hour.</p>
+        </div>
+      </div>`;
+  }
+
+  function toggleDay(schedId, day, facId) {
+    const cb = document.getElementById('open_' + day);
+    const isOpen = cb.checked;
+    DB.schedules.update(schedId, { isOpen });
+    document.getElementById('open_time_' + day).disabled = !isOpen;
+    document.getElementById('close_time_' + day).disabled = !isOpen;
+    Utils.showToast(`${day} set to ${isOpen ? 'Open' : 'Closed'}.`, 'success');
+    renderSchedule();
+  }
+
+  function saveTime(schedId, day) {
+    const openTime  = document.getElementById('open_time_'  + day)?.value;
+    const closeTime = document.getElementById('close_time_' + day)?.value;
+    if (!openTime || !closeTime) return;
+    if (parseInt(openTime) >= parseInt(closeTime)) {
+      Utils.showToast('Opening time must be before closing time.', 'error');
+      return;
+    }
+    DB.schedules.update(schedId, { openingTime: openTime, closingTime: closeTime });
+    Utils.showToast('Schedule updated for ' + day + '.', 'success');
+    renderSchedule();
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Facilities — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main-content">
+    <div class="page-content">
+      <div class="page-header">
+        <h2>Sports Facilities</h2>
+        <p>Browse all available courts. Click a facility to see today's schedule.</p>
+      </div>
+      <div class="facilities-grid" id="facilitiesGrid"></div>
+
+      <!-- Facility detail panel -->
+      <div id="facilityDetail" class="card mt-4" style="display:none">
+        <div class="card-header" id="detailHeader"></div>
+        <div class="card-body" id="detailBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../../js/db.js"></script>
+<script src="../../js/auth.js"></script>
+<script src="../../js/utils.js"></script>
+<script src="../../js/sidebar.js"></script>
+<script>
+  DB.seed();
+  if (!Auth.requireAuth()) throw 0;
+  Sidebar.init({ page: 'facilities', title: 'Facilities', subtitle: 'View all courts' });
+
+  const grid   = document.getElementById('facilitiesGrid');
+  const detail = document.getElementById('facilityDetail');
+
+  function renderFacilities() {
+    grid.innerHTML = '';
+    DB.facilities.active().forEach(f => {
+      const today  = Utils.todayStr();
+      const slots  = DB.schedules.getSlots(f.id, today);
+      const booked = slots.filter(s => DB.bookings.isSlotTaken(f.id, today, s)).length;
+      const avail  = slots.length - booked;
+
+      const card = document.createElement('div');
+      card.className = 'facility-card';
+      card.onclick = () => showDetail(f.id);
+      card.innerHTML = `
+        <div class="facility-card-banner" style="background:${Utils.facilityColor(f.type)}20">
+          <span style="font-size:3.5rem">${Utils.facilityIcon(f.type)}</span>
+        </div>
+        <div class="facility-card-body">
+          <div class="facility-card-type" style="color:${Utils.facilityColor(f.type)}">${f.type}</div>
+          <div class="facility-card-name">${f.name}</div>
+          <div class="facility-card-desc">${f.description}</div>
+        </div>
+        <div class="facility-card-footer">
+          <div>
+            <span class="${avail > 0 ? 'badge badge-active' : 'badge badge-warning'}">${avail > 0 ? avail + ' slots free today' : 'Fully Booked Today'}</span>
+          </div>
+          <a href="booking.html?facility=${f.id}" class="btn btn-primary btn-sm" onclick="event.stopPropagation()">Book Now</a>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  function showDetail(facilityId) {
+    const f      = DB.facilities.byId(facilityId);
+    const today  = Utils.todayStr();
+    const slots  = DB.schedules.getSlots(f.id, today);
+    detail.style.display = 'block';
+    detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    document.getElementById('detailHeader').innerHTML = `
+      <div style="display:flex;align-items:center;gap:.8rem">
+        <span style="font-size:1.8rem">${Utils.facilityIcon(f.type)}</span>
+        <div>
+          <h3>${f.name}</h3>
+          <span class="badge badge-active">${f.type}</span>
+        </div>
+      </div>
+      <a href="booking.html?facility=${f.id}" class="btn btn-primary btn-sm">Book This Court</a>
+    `;
+
+    // Schedule for each day of the week
+    const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    const schedRows = days.map(day => {
+      const s = DB.schedules.forFacilityDay(f.id, day);
+      return `<tr>
+        <td>${day}</td>
+        <td>${s && s.isOpen ? s.openingTime + ' – ' + s.closingTime : '<span class="badge badge-inactive">Closed</span>'}</td>
+        <td>${s && s.isOpen ? Math.floor((parseInt(s.closingTime) - parseInt(s.openingTime))) + ' slots' : '—'}</td>
+      </tr>`;
+    }).join('');
+
+    // Today's slot availability
+    const slotRows = slots.length ? slots.map(s => {
+      const taken = DB.bookings.isSlotTaken(f.id, today, s);
+      return `<div class="time-slot ${taken ? 'booked' : 'available'}" onclick="${taken ? '' : 'window.location.href=\"booking.html?facility=' + f.id + '&date=' + today + '&time=' + s + '\"'}">
+        <span class="slot-time">${Utils.formatTime(s)}</span>
+        <span class="slot-status">${taken ? '🔒 Booked' : '✓ Available'}</span>
+      </div>`;
+    }).join('') : `<p style="color:var(--gray400);font-size:.88rem">No slots available today.</p>`;
+
+    document.getElementById('detailBody').innerHTML = `
+      <div class="form-row form-row-2">
+        <div>
+          <h4 style="margin-bottom:1rem">Operating Schedule</h4>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Day</th><th>Hours</th><th>Slots</th></tr></thead>
+              <tbody>${schedRows}</tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h4 style="margin-bottom:1rem">Today's Availability — ${Utils.formatDate(today)}</h4>
+          <div class="schedule-grid">${slotRows}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  renderFacilities();
+</script>
+</body>
+</html>

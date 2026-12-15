@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Facility Management — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main-content">
+    <div class="page-content">
+      <div class="page-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+        <div><h2>Facility Management</h2><p>Add, edit, or deactivate sports facilities.</p></div>
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Facility</button>
+      </div>
+      <div id="facilityList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Facility Form Modal -->
+<div class="modal-overlay" id="facilityModal">
+  <div class="modal-box" style="max-width:520px">
+    <div class="modal-header">
+      <h3 id="modalTitle">Add Facility</h3>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="formError" class="alert alert-error" style="display:none"></div>
+      <form id="facilityForm" novalidate>
+        <input type="hidden" id="editId" />
+        <div class="form-group">
+          <label class="form-label">Facility Name</label>
+          <input type="text" id="facName" class="form-control" placeholder="e.g. Basketball Court" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Facility Type</label>
+          <select id="facType" class="form-control" required>
+            <option value="">— Select type —</option>
+            <option value="Basketball">Basketball</option>
+            <option value="Futsal">Futsal</option>
+            <option value="Volleyball">Volleyball</option>
+            <option value="Badminton">Badminton</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Description</label>
+          <textarea id="facDesc" class="form-control" rows="3" placeholder="Brief description of the facility"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select id="facStatus" class="form-control">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveFacility()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="../../js/db.js"></script>
+<script src="../../js/auth.js"></script>
+<script src="../../js/utils.js"></script>
+<script src="../../js/sidebar.js"></script>
+<script>
+  DB.seed();
+  if (!Auth.requireAdmin()) throw 0;
+  Sidebar.init({ page: 'facilities', title: 'Facility Management', subtitle: 'Manage courts' });
+
+  function render() {
+    const facs = DB.facilities.all();
+    const rows = facs.map(f => {
+      const today  = Utils.todayStr();
+      const slots  = DB.schedules.getSlots(f.id, today);
+      const booked = slots.filter(s => DB.bookings.isSlotTaken(f.id, today, s)).length;
+      return `<tr>
+        <td><strong style="font-size:.82rem">${f.id}</strong></td>
+        <td><span style="font-size:1.3rem">${Utils.facilityIcon(f.type)}</span></td>
+        <td style="font-weight:600">${f.name}</td>
+        <td>${f.type}</td>
+        <td style="font-size:.82rem;color:var(--gray600);max-width:220px">${f.description || '—'}</td>
+        <td>${booked}/${slots.length}</td>
+        <td>${Utils.statusBadge(f.status)}</td>
+        <td>
+          <div class="table-actions">
+            <button class="btn btn-outline btn-sm" onclick="openEditModal('${f.id}')">Edit</button>
+            <button class="btn btn-sm ${f.status === 'active' ? 'btn-danger' : 'btn-primary'}" onclick="toggleStatus('${f.id}')">
+              ${f.status === 'active' ? 'Deactivate' : 'Activate'}
+            </button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('') || `<tr class="empty-row"><td colspan="8">No facilities found.</td></tr>`;
+
+    document.getElementById('facilityList').innerHTML = `
+      <div class="card">
+        <div class="card-header"><h3>${facs.length} Facilities</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Icon</th><th>Name</th><th>Type</th><th>Description</th><th>Today Usage</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  function openAddModal() {
+    document.getElementById('modalTitle').textContent = 'Add Facility';
+    document.getElementById('editId').value = '';
+    document.getElementById('facName').value = '';
+    document.getElementById('facType').value = '';
+    document.getElementById('facDesc').value = '';
+    document.getElementById('facStatus').value = 'active';
+    document.getElementById('formError').style.display = 'none';
+    document.getElementById('facilityModal').classList.add('modal-visible');
+  }
+
+  function openEditModal(id) {
+    const f = DB.facilities.byId(id);
+    document.getElementById('modalTitle').textContent = 'Edit Facility';
+    document.getElementById('editId').value   = f.id;
+    document.getElementById('facName').value  = f.name;
+    document.getElementById('facType').value  = f.type;
+    document.getElementById('facDesc').value  = f.description || '';
+    document.getElementById('facStatus').value= f.status;
+    document.getElementById('formError').style.display = 'none';
+    document.getElementById('facilityModal').classList.add('modal-visible');
+  }
+
+  function closeModal() {
+    document.getElementById('facilityModal').classList.remove('modal-visible');
+  }
+
+  function saveFacility() {
+    const errBox = document.getElementById('formError');
+    const id     = document.getElementById('editId').value;
+    const name   = document.getElementById('facName').value.trim();
+    const type   = document.getElementById('facType').value;
+    const desc   = document.getElementById('facDesc').value.trim();
+    const status = document.getElementById('facStatus').value;
+
+    if (!name || !type) { errBox.style.display='flex'; errBox.textContent='Name and type are required.'; return; }
+    errBox.style.display = 'none';
+
+    if (id) {
+      DB.facilities.update(id, { name, type, description: desc, status });
+      Utils.showToast('Facility updated.', 'success');
+    } else {
+      DB.facilities.add({ name, type, description: desc, status, image: type.toLowerCase() });
+      Utils.showToast('Facility added.', 'success');
+    }
+    closeModal();
+    render();
+  }
+
+  function toggleStatus(id) {
+    const f = DB.facilities.byId(id);
+    if (f.status === 'active') {
+      // Check active bookings
+      const active = DB.bookings.all().filter(b => b.facilityId === id && b.bookingStatus === 'confirmed' && !Utils.isPast(b.bookingDate, b.startTime));
+      if (active.length) {
+        Utils.showToast(`Cannot deactivate: ${active.length} active booking(s) on this facility.`, 'error');
+        return;
+      }
+      Utils.showModal('Deactivate Facility', `<p>Are you sure you want to deactivate <strong>${f.name}</strong>? Users will not be able to book it.</p>`,
+        () => { DB.facilities.update(id, { status: 'inactive' }); Utils.showToast('Facility deactivated.'); render(); },
+        'Deactivate', 'btn-danger');
+    } else {
+      DB.facilities.update(id, { status: 'active' });
+      Utils.showToast('Facility activated.', 'success');
+      render();
+    }
+  }
+
+  render();
+</script>
+</body>
+</html>

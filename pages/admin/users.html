@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Management — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main-content">
+    <div class="page-content">
+      <div class="page-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+        <div><h2>User Management</h2><p>Manage registered users and their account status.</p></div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="form-group">
+          <label class="form-label">Role</label>
+          <select id="filterRole" class="form-control" style="min-width:160px" onchange="render()">
+            <option value="">All Roles</option>
+            <option value="mahasiswa">Mahasiswa</option>
+            <option value="dosen">Dosen</option>
+            <option value="staf">Staf</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select id="filterStatus" class="form-control" style="min-width:140px" onchange="render()">
+            <option value="">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Search</label>
+          <input type="text" id="searchInput" class="form-control" placeholder="Name, NIM, or email…" oninput="render()" style="min-width:220px" />
+        </div>
+      </div>
+
+      <div id="userList"></div>
+    </div>
+  </div>
+</div>
+
+<script src="../../js/db.js"></script>
+<script src="../../js/auth.js"></script>
+<script src="../../js/utils.js"></script>
+<script src="../../js/sidebar.js"></script>
+<script>
+  DB.seed();
+  if (!Auth.requireAdmin()) throw 0;
+  Sidebar.init({ page: 'users', title: 'User Management', subtitle: 'Registered users' });
+
+  function render() {
+    const role   = document.getElementById('filterRole').value;
+    const status = document.getElementById('filterStatus').value;
+    const search = document.getElementById('searchInput').value.toLowerCase();
+
+    let users = DB.users.all().filter(u => u.userType !== 'administrator');
+    if (role)   users = users.filter(u => u.userType === role);
+    if (status) users = users.filter(u => u.accountStatus === status);
+    if (search) users = users.filter(u =>
+      u.name.toLowerCase().includes(search) ||
+      u.nim.toLowerCase().includes(search) ||
+      u.email.toLowerCase().includes(search)
+    );
+
+    const rows = users.map(u => {
+      const bookings = DB.bookings.byUser(u.id);
+      const active   = bookings.filter(b => b.bookingStatus === 'confirmed' && !Utils.isPast(b.bookingDate, b.startTime)).length;
+      return `<tr>
+        <td>
+          <div style="display:flex;align-items:center;gap:.7rem">
+            <div class="avatar" style="width:34px;height:34px;font-size:.85rem;flex-shrink:0">${u.name.charAt(0)}</div>
+            <div>
+              <div style="font-weight:600;font-size:.88rem">${u.name}</div>
+              <div style="font-size:.75rem;color:var(--gray400)">${u.email}</div>
+            </div>
+          </div>
+        </td>
+        <td style="font-size:.85rem">${u.nim}</td>
+        <td>${Utils.statusBadge(u.userType === 'mahasiswa' ? 'info' : u.userType === 'dosen' ? 'warning' : 'default').replace('badge-info','badge badge-info').replace('badge-warning','badge badge-warning').replace('badge-default','badge badge-default')}
+          <span class="badge badge-${u.userType === 'mahasiswa' ? 'info' : u.userType === 'dosen' ? 'warning' : 'default'}">${Utils.capitalize(u.userType)}</span>
+        </td>
+        <td>${Utils.statusBadge(u.accountStatus)}</td>
+        <td style="font-size:.85rem">${bookings.length}</td>
+        <td style="font-size:.85rem">${active}</td>
+        <td style="font-size:.78rem;color:var(--gray400)">${Utils.formatDate(u.createdAt?.split('T')[0] || '')}</td>
+        <td>
+          <div class="table-actions">
+            <button class="btn btn-outline btn-sm" onclick="viewUser('${u.id}')">View</button>
+            <button class="btn btn-sm ${u.accountStatus === 'active' ? 'btn-danger' : 'btn-primary'}" onclick="toggleUser('${u.id}')">
+              ${u.accountStatus === 'active' ? 'Deactivate' : 'Activate'}
+            </button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('') || `<tr class="empty-row"><td colspan="8">No users found.</td></tr>`;
+
+    document.getElementById('userList').innerHTML = `
+      <div class="card">
+        <div class="card-header"><h3>${users.length} User${users.length !== 1 ? 's' : ''}</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>User</th><th>NIM/ID</th><th>Role</th><th>Status</th><th>Total Bookings</th><th>Active</th><th>Joined</th><th>Actions</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  function viewUser(id) {
+    const u = DB.users.byId(id);
+    const bookings = DB.bookings.byUser(id);
+    const active = bookings.filter(b => b.bookingStatus === 'confirmed' && !Utils.isPast(b.bookingDate, b.startTime)).length;
+    Utils.showModal(
+      'User Detail',
+      `<div class="booking-detail">
+        <div class="detail-row"><span class="detail-label">Name</span><span class="detail-value">${u.name}</span></div>
+        <div class="detail-row"><span class="detail-label">NIM/ID</span><span class="detail-value">${u.nim}</span></div>
+        <div class="detail-row"><span class="detail-label">Email</span><span class="detail-value" style="font-size:.85rem">${u.email}</span></div>
+        <div class="detail-row"><span class="detail-label">Role</span><span class="detail-value">${Utils.capitalize(u.userType)}</span></div>
+        <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value">${Utils.statusBadge(u.accountStatus)}</span></div>
+        <div class="detail-row"><span class="detail-label">Total Bookings</span><span class="detail-value">${bookings.length}</span></div>
+        <div class="detail-row"><span class="detail-label">Active Bookings</span><span class="detail-value">${active}</span></div>
+        <div class="detail-row"><span class="detail-label">Joined</span><span class="detail-value">${Utils.formatDate(u.createdAt?.split('T')[0] || '')}</span></div>
+      </div>`,
+      () => {}, 'Close', 'btn-outline'
+    );
+  }
+
+  function toggleUser(id) {
+    const u = DB.users.byId(id);
+    const newStatus = u.accountStatus === 'active' ? 'inactive' : 'active';
+    if (newStatus === 'inactive') {
+      const active = DB.bookings.byUser(id).filter(b => b.bookingStatus === 'confirmed' && !Utils.isPast(b.bookingDate, b.startTime));
+      if (active.length) {
+        Utils.showToast(`User has ${active.length} active booking(s). Cancel them first.`, 'error');
+        return;
+      }
+    }
+    DB.users.update(id, { accountStatus: newStatus });
+    Utils.showToast(`User ${newStatus === 'active' ? 'activated' : 'deactivated'}.`, 'success');
+    render();
+  }
+
+  render();
+</script>
+</body>
+</html>

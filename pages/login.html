@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div class="auth-page">
+  <!-- Left panel -->
+  <div class="auth-left">
+    <div class="auth-logo">
+      <div class="logo-circle">🏟️</div>
+      <h1>BINUS Sport</h1>
+      <p>@Malang Facility Booking</p>
+    </div>
+    <div class="auth-features">
+      <div class="auth-feature"><span class="auth-feature-icon">📅</span><span class="auth-feature-text">Real-time schedule &amp; availability</span></div>
+      <div class="auth-feature"><span class="auth-feature-icon">⚡</span><span class="auth-feature-text">Instant booking confirmation</span></div>
+      <div class="auth-feature"><span class="auth-feature-icon">❌</span><span class="auth-feature-text">Easy cancellation anytime</span></div>
+      <div class="auth-feature"><span class="auth-feature-icon">📊</span><span class="auth-feature-text">Track your reservation history</span></div>
+    </div>
+  </div>
+
+  <!-- Right panel -->
+  <div class="auth-right">
+    <div class="auth-box">
+      <div style="margin-bottom:2rem">
+        <a href="../index.html" style="color:#84A282;font-size:.85rem;font-weight:600">← Back to Home</a>
+      </div>
+      <h2>Welcome Back</h2>
+      <p class="auth-sub">Sign in to your BINUS Sport account.</p>
+
+      <div id="loginError" class="alert alert-error" style="display:none"></div>
+
+      <form id="loginForm" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="nim">NIM / Employee ID</label>
+          <input type="text" id="nim" class="form-control" placeholder="e.g. 2502012345 or L3456" autocomplete="username" required />
+          <div class="invalid-feedback">Please enter your NIM or Employee ID.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <div style="position:relative">
+            <input type="password" id="password" class="form-control" placeholder="Enter your password" autocomplete="current-password" required />
+            <button type="button" id="togglePwd" style="position:absolute;right:.8rem;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--gray400);font-size:.85rem">Show</button>
+          </div>
+          <div class="invalid-feedback">Please enter your password.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg mt-2" id="loginBtn">Sign In</button>
+      </form>
+
+      <p style="text-align:center;margin-top:1.5rem;font-size:.88rem;color:var(--gray400)">
+        Don't have an account? <a href="register.html" class="auth-link">Register here</a>
+      </p>
+
+      <div style="margin-top:2rem;padding:1rem;background:var(--gray50);border-radius:var(--radius-sm);font-size:.78rem;color:var(--gray400)">
+        <strong style="color:var(--charcoal)">Demo accounts:</strong><br>
+        Admin: <code>ADMIN001</code> / <code>Admin@123</code><br>
+        Student: <code>2502012345</code> / <code>User@123</code><br>
+        Lecturer: <code>L3456</code> / <code>User@123</code>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/db.js"></script>
+<script src="../js/auth.js"></script>
+<script>
+  DB.seed();
+  Auth.redirectIfLoggedIn();
+
+  const togglePwd = document.getElementById('togglePwd');
+  const pwdInput = document.getElementById('password');
+  togglePwd.addEventListener('click', () => {
+    const show = pwdInput.type === 'password';
+    pwdInput.type = show ? 'text' : 'password';
+    togglePwd.textContent = show ? 'Hide' : 'Show';
+  });
+
+  document.getElementById('loginForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const nim = document.getElementById('nim').value.trim();
+    const pwd = document.getElementById('password').value;
+    const errBox = document.getElementById('loginError');
+    const btn = document.getElementById('loginBtn');
+
+    // Simple validation
+    let valid = true;
+    if (!nim) { document.getElementById('nim').classList.add('is-invalid'); valid = false; }
+    else document.getElementById('nim').classList.remove('is-invalid');
+    if (!pwd) { document.getElementById('password').classList.add('is-invalid'); valid = false; }
+    else document.getElementById('password').classList.remove('is-invalid');
+    if (!valid) return;
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Signing in…';
+
+    setTimeout(() => {
+      const result = Auth.login(nim, pwd);
+      if (result.ok) {
+        if (result.user.userType === 'administrator') {
+          window.location.href = '../pages/admin/dashboard.html';
+        } else {
+          window.location.href = '../pages/user/dashboard.html';
+        }
+      } else {
+        errBox.style.display = 'flex';
+        errBox.textContent = result.message;
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
+    }, 400);
+  });
+</script>
+</body>
+</html>

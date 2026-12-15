@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main-content">
+    <div class="page-content" id="pageContent"></div>
+  </div>
+</div>
+
+<script src="../../js/db.js"></script>
+<script src="../../js/auth.js"></script>
+<script src="../../js/utils.js"></script>
+<script src="../../js/sidebar.js"></script>
+<script>
+  DB.seed();
+  if (!Auth.requireAdmin()) throw 0;
+  Sidebar.init({ page: 'dashboard', title: 'Admin Dashboard', subtitle: 'System overview' });
+
+  function render() {
+    const allBookings  = DB.bookings.all();
+    const today        = Utils.todayStr();
+    const todayBk      = DB.bookings.forDate(today);
+    const confirmed    = allBookings.filter(b => b.bookingStatus === 'confirmed').length;
+    const cancelled    = allBookings.filter(b => b.bookingStatus === 'cancelled').length;
+    const totalUsers   = DB.users.all().filter(u => u.userType !== 'administrator').length;
+    const activeFac    = DB.facilities.active().length;
+
+    // Recent bookings (last 8)
+    const recent = [...allBookings]
+      .sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .slice(0, 8);
+
+    const recentRows = recent.length ? recent.map(b => {
+      const fac  = DB.facilities.byId(b.facilityId);
+      const usr  = DB.users.byId(b.userId);
+      const stat = Utils.getBookingStatusAtRuntime(b);
+      return `<tr>
+        <td><strong style="font-size:.82rem">${b.id}</strong></td>
+        <td style="font-size:.85rem">${usr?.name || '—'}</td>
+        <td style="font-size:.85rem">${fac?.name || '—'}</td>
+        <td style="font-size:.85rem">${Utils.formatDate(b.bookingDate)}</td>
+        <td style="font-size:.85rem">${Utils.formatTime(b.startTime)}</td>
+        <td>${Utils.statusBadge(stat)}</td>
+      </tr>`;
+    }).join('') : `<tr class="empty-row"><td colspan="6">No bookings yet.</td></tr>`;
+
+    // Today utilization per facility
+    const facUtil = DB.facilities.active().map(f => {
+      const slots  = DB.schedules.getSlots(f.id, today);
+      const booked = slots.filter(s => DB.bookings.isSlotTaken(f.id, today, s)).length;
+      const pct    = slots.length ? Math.round((booked / slots.length) * 100) : 0;
+      return { f, slots: slots.length, booked, pct };
+    });
+
+    document.getElementById('pageContent').innerHTML = `
+      <div style="background:linear-gradient(135deg,#4a6648,#84A282);border-radius:var(--radius-lg);padding:1.8rem;color:#fff;margin-bottom:1.8rem">
+        <div style="font-size:.78rem;opacity:.7;text-transform:uppercase;letter-spacing:.06em">Today — ${Utils.formatDate(today)}</div>
+        <h2 style="color:#fff;margin-top:.3rem">${todayBk.length} booking${todayBk.length !== 1 ? 's' : ''} scheduled today</h2>
+        <div style="margin-top:.8rem;font-size:.88rem;opacity:.8">${todayBk.filter(b=>b.bookingStatus==='confirmed').length} confirmed · ${todayBk.filter(b=>b.bookingStatus==='cancelled').length} cancelled</div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-icon green">📋</div><div><div class="stat-value">${allBookings.length}</div><div class="stat-label">Total Bookings</div></div></div>
+        <div class="stat-card"><div class="stat-icon blue">✅</div><div><div class="stat-value">${confirmed}</div><div class="stat-label">Confirmed</div></div></div>
+        <div class="stat-card"><div class="stat-icon red">❌</div><div><div class="stat-value">${cancelled}</div><div class="stat-label">Cancelled</div></div></div>
+        <div class="stat-card"><div class="stat-icon amber">👥</div><div><div class="stat-value">${totalUsers}</div><div class="stat-label">Registered Users</div></div></div>
+        <div class="stat-card"><div class="stat-icon green">🏟️</div><div><div class="stat-value">${activeFac}</div><div class="stat-label">Active Facilities</div></div></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;margin-bottom:1.4rem" class="admin-grid">
+        <!-- Today utilization -->
+        <div class="card">
+          <div class="card-header"><h3>Today's Court Utilization</h3><span style="font-size:.8rem;color:var(--gray400)">${Utils.formatDate(today)}</span></div>
+          <div class="card-body">
+            ${facUtil.map(u => `
+              <div style="margin-bottom:1.2rem">
+                <div style="display:flex;justify-content:space-between;margin-bottom:.4rem">
+                  <span style="font-weight:600;font-size:.88rem">${Utils.facilityIcon(u.f.type)} ${u.f.name}</span>
+                  <span style="font-size:.8rem;color:var(--gray400)">${u.booked}/${u.slots} slots</span>
+                </div>
+                <div style="background:var(--gray100);border-radius:999px;height:8px;overflow:hidden">
+                  <div style="width:${u.pct}%;height:100%;background:#84A282;border-radius:999px;transition:width .4s"></div>
+                </div>
+                <div style="font-size:.75rem;color:var(--gray400);margin-top:.2rem">${u.pct}% utilization</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Quick links -->
+        <div class="card">
+          <div class="card-header"><h3>Quick Actions</h3></div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:.8rem">
+            <a href="reservations.html" class="btn btn-primary btn-block">🎫 Manage Reservations</a>
+            <a href="facilities.html"   class="btn btn-outline btn-block">🏟️ Manage Facilities</a>
+            <a href="users.html"        class="btn btn-outline btn-block">👥 Manage Users</a>
+            <a href="schedules.html"    class="btn btn-outline btn-block">🕐 Manage Schedules</a>
+            <a href="reports.html"      class="btn btn-outline-dark btn-block">📈 Generate Reports</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent bookings -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Recent Bookings</h3>
+          <a href="reservations.html" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>User</th><th>Facility</th><th>Date</th><th>Time</th><th>Status</th></tr></thead>
+            <tbody>${recentRows}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    // Responsive
+    if (window.innerWidth < 768) document.querySelector('.admin-grid').style.gridTemplateColumns = '1fr';
+  }
+
+  render();
+</script>
+<style>@media(max-width:768px){.admin-grid{grid-template-columns:1fr!important}}</style>
+</body>
+</html>

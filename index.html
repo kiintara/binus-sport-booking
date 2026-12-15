@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BINUS Sport Booking — Book Your Court</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<!-- Navigation -->
+<nav class="landing-nav">
+  <div class="landing-logo">
+    <div class="logo-icon">🏟️</div>
+    <span>BINUS Sport<br><small style="font-weight:500;opacity:.7;font-size:.7rem">@Malang Facility Booking</small></span>
+  </div>
+  <div class="landing-nav-links">
+    <a href="#how">How It Works</a>
+    <a href="#facilities">Facilities</a>
+    <a href="pages/login.html" class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,.4)">Login</a>
+    <a href="pages/register.html" class="btn btn-primary btn-sm">Register</a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<section class="hero" id="home">
+  <div class="hero-container">
+    <div class="hero-text">
+      <div class="hero-eyebrow">🏟️ Sports &amp; Multipurpose Hall</div>
+      <h1>Book Your <span>Sports Court</span> in Seconds</h1>
+      <p class="hero-desc">
+        BINUS @Malang's online facility booking system. Reserve basketball, futsal, volleyball, or badminton courts — anytime, from anywhere.
+      </p>
+      <div class="hero-actions">
+        <a href="pages/register.html" class="hero-btn-primary">Get Started Free</a>
+        <a href="pages/login.html" class="hero-btn-secondary">Sign In →</a>
+      </div>
+    </div>
+    <div class="hero-visual">
+      <div class="sport-cards-preview">
+        <div class="sport-card-preview">
+          <div class="sport-emoji">🏀</div>
+          <div class="sport-name">Basketball</div>
+          <div class="sport-status">● Available</div>
+        </div>
+        <div class="sport-card-preview">
+          <div class="sport-emoji">⚽</div>
+          <div class="sport-name">Futsal</div>
+          <div class="sport-status">● Available</div>
+        </div>
+        <div class="sport-card-preview">
+          <div class="sport-emoji">🏐</div>
+          <div class="sport-name">Volleyball</div>
+          <div class="sport-status">● Available</div>
+        </div>
+        <div class="sport-card-preview">
+          <div class="sport-emoji">🏸</div>
+          <div class="sport-name">Badminton</div>
+          <div class="sport-status">● Available</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- How It Works -->
+<section class="how-section" id="how">
+  <div class="how-container">
+    <p class="section-label">Simple Process</p>
+    <h2 class="section-title">Book in 3 Easy Steps</h2>
+    <p class="section-sub">No paper forms, no waiting — just pick your court and play.</p>
+    <div class="steps-grid">
+      <div class="step-card">
+        <div class="step-num">1</div>
+        <h4>Register & Login</h4>
+        <p>Create your account using your BINUS NIM or employee ID. Only active students, lecturers, and staff can access the system.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">2</div>
+        <h4>Choose Court & Time</h4>
+        <p>Browse available courts, pick your preferred date and 1-hour time slot. The schedule updates in real-time.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">3</div>
+        <h4>Get Confirmation</h4>
+        <p>Receive your booking confirmation instantly. Manage or cancel your reservations anytime from your dashboard.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Facilities Preview -->
+<section class="facilities-section" id="facilities">
+  <div class="facilities-container">
+    <p class="section-label">Our Facilities</p>
+    <h2 class="section-title">World-Class Sports Courts</h2>
+    <p class="section-sub">Four premium indoor courts available daily from 06:00 to 19:00.</p>
+    <div class="facility-preview-grid">
+      <div class="facility-preview-card">
+        <div class="facility-emoji">🏀</div>
+        <h4>Basketball Court</h4>
+        <p>Full-size indoor court with professional flooring and backboards.</p>
+      </div>
+      <div class="facility-preview-card">
+        <div class="facility-emoji">⚽</div>
+        <h4>Futsal Court</h4>
+        <p>Indoor futsal court with artificial turf and standard goal posts.</p>
+      </div>
+      <div class="facility-preview-card">
+        <div class="facility-emoji">🏐</div>
+        <h4>Volleyball Court</h4>
+        <p>Indoor court with adjustable net and proper court markings.</p>
+      </div>
+      <div class="facility-preview-card">
+        <div class="facility-emoji">🏸</div>
+        <h4>Badminton Court</h4>
+        <p>Four courts with standard net setup and court markings.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-section">
+  <h2>Ready to Play?</h2>
+  <p>Join BINUS @Malang students, lecturers, and staff already using the booking system.</p>
+  <a href="pages/register.html" class="hero-btn-primary" style="display:inline-block">Create Your Account →</a>
+</section>
+
+<!-- Footer -->
+<footer class="landing-footer">
+  <p>© 2026 BINUS Sports Facility Booking System · BINUS University @Malang</p>
+  <p style="margin-top:.4rem;font-size:.78rem">Operating hours: Monday – Sunday, 06:00 – 19:00</p>
+</footer>
+
+<script src="js/db.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  DB.seed();
+  Auth.redirectIfLoggedIn();
+</script>
+</body>
+</html>

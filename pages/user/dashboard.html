@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main-content">
+    <div class="page-content" id="pageContent">
+      <!-- content injected by JS -->
+    </div>
+  </div>
+</div>
+
+<script src="../../js/db.js"></script>
+<script src="../../js/auth.js"></script>
+<script src="../../js/utils.js"></script>
+<script src="../../js/sidebar.js"></script>
+<script>
+  DB.seed();
+  if (!Auth.requireAuth()) throw 0;
+  if (Auth.isAdmin()) { window.location.href = '../admin/dashboard.html'; throw 0; }
+
+  const user = Auth.currentUser();
+  Sidebar.init({ page: 'dashboard', title: 'Dashboard', subtitle: 'Welcome back!' });
+
+  function render() {
+    const myBookings = DB.bookings.byUser(user.id);
+    const confirmed  = myBookings.filter(b => b.bookingStatus === 'confirmed' && !Utils.isPast(b.bookingDate, b.startTime));
+    const total      = myBookings.length;
+    const cancelled  = myBookings.filter(b => b.bookingStatus === 'cancelled').length;
+
+    // Upcoming (next 3)
+    const upcoming = confirmed
+      .sort((a, b) => new Date(a.bookingDate + 'T' + a.startTime) - new Date(b.bookingDate + 'T' + b.startTime))
+      .slice(0, 3);
+
+    const upcomingHTML = upcoming.length ? upcoming.map(b => {
+      const fac = DB.facilities.byId(b.facilityId);
+      return `
+        <div style="display:flex;align-items:center;gap:1rem;padding:.8rem 0;border-bottom:1px solid var(--gray100)">
+          <div style="width:40px;height:40px;border-radius:10px;background:var(--softgreen);display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0">
+            ${Utils.facilityIcon(fac?.type || '')}
+          </div>
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:600;font-size:.9rem">${fac?.name || 'Unknown'}</div>
+            <div style="font-size:.78rem;color:var(--gray400)">${Utils.formatDate(b.bookingDate)} · ${Utils.formatTime(b.startTime)}</div>
+          </div>
+          <span class="badge badge-confirmed">Confirmed</span>
+        </div>
+      `;
+    }).join('') : `<p style="color:var(--gray400);text-align:center;padding:1.5rem 0;font-size:.88rem">No upcoming bookings. <a href="booking.html" style="color:#84A282;font-weight:600">Book a court →</a></p>`;
+
+    document.getElementById('pageContent').innerHTML = `
+      <!-- Welcome -->
+      <div style="background:linear-gradient(135deg,#4a6648,#84A282);border-radius:var(--radius-lg);padding:2rem;color:#fff;margin-bottom:1.8rem">
+        <div style="font-size:.8rem;opacity:.7;margin-bottom:.3rem;text-transform:uppercase;letter-spacing:.06em">Welcome back</div>
+        <h2 style="color:#fff;font-size:1.6rem;margin-bottom:.3rem">${user.name} 👋</h2>
+        <p style="color:#fff;margin:0;font-size:.88rem">${Utils.capitalize(user.userType)} · ${user.nim}</p>
+        <div style="margin-top:1.2rem">
+          <a href="booking.html" class="btn" style="background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.3)">📅 Book a Court</a>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon green">🎫</div>
+          <div>
+            <div class="stat-value">${confirmed.length}</div>
+            <div class="stat-label">Active Bookings</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon blue">📋</div>
+          <div>
+            <div class="stat-value">${total}</div>
+            <div class="stat-label">Total Bookings</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon red">❌</div>
+          <div>
+            <div class="stat-value">${cancelled}</div>
+            <div class="stat-label">Cancelled</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.4rem" class="dashboard-grid">
+        <!-- Upcoming bookings -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Upcoming Bookings</h3>
+            <a href="my-reservations.html" class="btn btn-outline btn-sm">View All</a>
+          </div>
+          <div class="card-body" style="padding:1rem 1.5rem">
+            ${upcomingHTML}
+          </div>
+        </div>
+
+        <!-- Quick actions -->
+        <div class="card">
+          <div class="card-header"><h3>Quick Actions</h3></div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:.8rem">
+            <a href="booking.html" class="btn btn-primary btn-block">📅 Book a Court</a>
+            <a href="facilities.html" class="btn btn-outline btn-block">🏟️ View Facilities</a>
+            <a href="my-reservations.html" class="btn btn-outline btn-block">🎫 My Reservations</a>
+            <a href="history.html" class="btn btn-outline-dark btn-block">📜 Booking History</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Available facilities today -->
+      <div class="card mt-4">
+        <div class="card-header">
+          <h3>Available Facilities Today</h3>
+          <span style="font-size:.8rem;color:var(--gray400)">${Utils.formatDate(Utils.todayStr())} · ${Utils.getDayName(Utils.todayStr())}</span>
+        </div>
+        <div class="card-body">
+          <div class="facilities-grid" id="facilitiesGrid"></div>
+        </div>
+      </div>
+    `;
+
+    // Responsive 2-col
+    const dg = document.querySelector('.dashboard-grid');
+    if (window.innerWidth < 768) dg.style.gridTemplateColumns = '1fr';
+
+    // Render today's facilities
+    const grid = document.getElementById('facilitiesGrid');
+    DB.facilities.active().forEach(f => {
+      const today = Utils.todayStr();
+      const slots = DB.schedules.getSlots(f.id, today);
+      const booked = slots.filter(s => DB.bookings.isSlotTaken(f.id, today, s)).length;
+      const avail  = slots.length - booked;
+      const card = document.createElement('div');
+      card.className = 'facility-card';
+      card.innerHTML = `
+        <div class="facility-card-banner" style="background:${Utils.facilityColor(f.type)}20">
+          <span style="font-size:3.5rem">${Utils.facilityIcon(f.type)}</span>
+        </div>
+        <div class="facility-card-body">
+          <div class="facility-card-type" style="color:${Utils.facilityColor(f.type)}">${f.type}</div>
+          <div class="facility-card-name">${f.name}</div>
+          <div class="facility-card-desc">${avail} of ${slots.length} slots available today</div>
+        </div>
+        <div class="facility-card-footer">
+          <span class="${avail > 0 ? 'badge badge-active' : 'badge badge-warning'}">${avail > 0 ? 'Available' : 'Fully Booked'}</span>
+          <a href="booking.html?facility=${f.id}" class="btn btn-primary btn-sm">Book</a>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  render();
+</script>
+<style>
+  @media(max-width:768px){.dashboard-grid{grid-template-columns:1fr!important}}
+</style>
+</body>
+</html>

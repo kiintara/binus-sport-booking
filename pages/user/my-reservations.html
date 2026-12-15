@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Reservations — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main-content">
+    <div class="page-content">
+      <div class="page-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+        <div>
+          <h2>My Reservations</h2>
+          <p>Your active and upcoming bookings.</p>
+        </div>
+        <a href="booking.html" class="btn btn-primary">📅 New Booking</a>
+      </div>
+
+      <div id="reservationsList"></div>
+    </div>
+  </div>
+</div>
+
+<script src="../../js/db.js"></script>
+<script src="../../js/auth.js"></script>
+<script src="../../js/utils.js"></script>
+<script src="../../js/sidebar.js"></script>
+<script>
+  DB.seed();
+  if (!Auth.requireAuth()) throw 0;
+  Sidebar.init({ page: 'reservations', title: 'My Reservations', subtitle: 'Active bookings' });
+
+  const user = Auth.currentUser();
+
+  function render() {
+    const bookings = DB.bookings.byUser(user.id)
+      .filter(b => b.bookingStatus === 'confirmed' && !Utils.isPast(b.bookingDate, b.startTime))
+      .sort((a, b) => new Date(a.bookingDate + 'T' + a.startTime) - new Date(b.bookingDate + 'T' + b.startTime));
+
+    const container = document.getElementById('reservationsList');
+    if (!bookings.length) {
+      container.innerHTML = `
+        <div class="card" style="text-align:center;padding:3rem">
+          <div style="font-size:3rem;margin-bottom:1rem">📋</div>
+          <h3 style="margin-bottom:.5rem">No Active Reservations</h3>
+          <p style="margin-bottom:1.5rem">You don't have any upcoming bookings.</p>
+          <a href="booking.html" class="btn btn-primary">Book a Court Now</a>
+        </div>`;
+      return;
+    }
+
+    const rows = bookings.map(b => {
+      const fac = DB.facilities.byId(b.facilityId);
+      return `
+        <tr>
+          <td><strong>${b.id}</strong></td>
+          <td>
+            <div style="display:flex;align-items:center;gap:.6rem">
+              <span style="font-size:1.2rem">${Utils.facilityIcon(fac?.type || '')}</span>
+              <div>
+                <div style="font-weight:600;font-size:.9rem">${fac?.name || 'Unknown'}</div>
+                <div style="font-size:.75rem;color:var(--gray400)">${fac?.type || ''}</div>
+              </div>
+            </div>
+          </td>
+          <td>${Utils.formatDate(b.bookingDate)}</td>
+          <td>${Utils.formatTime(b.startTime)}</td>
+          <td>${Utils.statusBadge('confirmed')}</td>
+          <td>
+            <div class="table-actions">
+              <button class="btn btn-outline btn-sm" onclick="viewDetail('${b.id}')">View</button>
+              <button class="btn btn-danger btn-sm" onclick="cancelBooking('${b.id}')">Cancel</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <h3>${bookings.length} Active Booking${bookings.length !== 1 ? 's' : ''}</h3>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Booking ID</th>
+                <th>Facility</th>
+                <th>Date</th>
+                <th>Time</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  function viewDetail(id) {
+    const b   = DB.bookings.byId(id);
+    const fac = DB.facilities.byId(b.facilityId);
+    Utils.showModal(
+      'Reservation Detail',
+      `<div class="booking-detail">
+        <div class="detail-row"><span class="detail-label">Booking ID</span><span class="detail-value">${b.id}</span></div>
+        <div class="detail-row"><span class="detail-label">Facility</span><span class="detail-value">${fac?.name}</span></div>
+        <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">${fac?.type}</span></div>
+        <div class="detail-row"><span class="detail-label">Date</span><span class="detail-value">${Utils.formatDate(b.bookingDate)}</span></div>
+        <div class="detail-row"><span class="detail-label">Time</span><span class="detail-value">${Utils.formatTime(b.startTime)}</span></div>
+        <div class="detail-row"><span class="detail-label">Duration</span><span class="detail-value">1 Hour</span></div>
+        <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value">${Utils.statusBadge('confirmed')}</span></div>
+        <div class="detail-row"><span class="detail-label">Booked On</span><span class="detail-value">${Utils.formatDateTime(b.createdAt)}</span></div>
+      </div>`,
+      () => cancelBooking(id),
+      'Cancel Booking',
+      'btn-danger'
+    );
+  }
+
+  function cancelBooking(id) {
+    const b   = DB.bookings.byId(id);
+    const fac = DB.facilities.byId(b.facilityId);
+
+    if (Utils.isPast(b.bookingDate, b.startTime)) {
+      Utils.showToast('Cannot cancel a booking that has already started or passed.', 'error');
+      return;
+    }
+
+    Utils.showModal(
+      'Cancel Booking',
+      `<div class="alert alert-warning">⚠ Are you sure you want to cancel this booking?</div>
+       <div class="booking-detail">
+         <div class="detail-row"><span class="detail-label">Facility</span><span class="detail-value">${fac?.name}</span></div>
+         <div class="detail-row"><span class="detail-label">Date</span><span class="detail-value">${Utils.formatDate(b.bookingDate)}</span></div>
+         <div class="detail-row"><span class="detail-label">Time</span><span class="detail-value">${Utils.formatTime(b.startTime)}</span></div>
+       </div>
+       <p style="font-size:.82rem;color:var(--gray400);margin-top:.8rem">This slot will become available to other users immediately.</p>`,
+      () => {
+        DB.bookings.cancel(id);
+        Utils.showToast('Booking cancelled successfully.', 'success');
+        render();
+      },
+      'Yes, Cancel Booking',
+      'btn-danger'
+    );
+  }
+
+  render();
+</script>
+</body>
+</html>

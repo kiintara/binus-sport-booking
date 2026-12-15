@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports — BINUS Sport Booking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+  <!-- SheetJS for Excel export -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <style>
+    @media print {
+      .sidebar, .topbar, .filter-bar, .export-actions, .nav-item, .sidebar-overlay { display: none !important; }
+      .main-content { margin-left: 0 !important; }
+      body { background: white; }
+      .card { box-shadow: none; border: 1px solid #ddd; }
+      #printArea { display: block !important; }
+    }
+    #printArea { display: none; }
+  </style>
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main-content">
+    <div class="page-content">
+      <div class="page-header"><h2>Reservation Reports</h2><p>Generate daily and monthly facility utilization reports.</p></div>
+
+      <!-- Filter -->
+      <div class="card" style="margin-bottom:1.5rem">
+        <div class="card-body">
+          <div class="filter-bar" style="margin-bottom:0">
+            <div class="form-group">
+              <label class="form-label">Report Type</label>
+              <select id="reportType" class="form-control" style="min-width:160px" onchange="togglePeriodInput()">
+                <option value="daily">Daily Report</option>
+                <option value="monthly">Monthly Report</option>
+              </select>
+            </div>
+            <div class="form-group" id="dailyPicker">
+              <label class="form-label">Date</label>
+              <input type="date" id="reportDate" class="form-control" />
+            </div>
+            <div class="form-group" id="monthlyPicker" style="display:none">
+              <label class="form-label">Month</label>
+              <input type="month" id="reportMonth" class="form-control" />
+            </div>
+            <div class="form-group" style="display:flex;align-items:flex-end">
+              <button class="btn btn-primary" onclick="generateReport()">Generate Report</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Report output -->
+      <div id="reportOutput"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden print area -->
+<div id="printArea"></div>
+
+<script src="../../js/db.js"></script>
+<script src="../../js/auth.js"></script>
+<script src="../../js/utils.js"></script>
+<script src="../../js/sidebar.js"></script>
+<script>
+  DB.seed();
+  if (!Auth.requireAdmin()) throw 0;
+  Sidebar.init({ page: 'reports', title: 'Reports', subtitle: 'Generate & export' });
+
+  // Set defaults
+  document.getElementById('reportDate').value  = Utils.todayStr();
+  document.getElementById('reportMonth').value = Utils.todayStr().slice(0, 7);
+
+  function togglePeriodInput() {
+    const type = document.getElementById('reportType').value;
+    document.getElementById('dailyPicker').style.display   = type === 'daily'   ? 'block' : 'none';
+    document.getElementById('monthlyPicker').style.display = type === 'monthly' ? 'block' : 'none';
+  }
+
+  let currentReportData = null; // used by export functions
+
+  function generateReport() {
+    const type = document.getElementById('reportType').value;
+    if (type === 'daily') {
+      const date = document.getElementById('reportDate').value;
+      if (!date) { Utils.showToast('Please select a date.', 'error'); return; }
+      renderDailyReport(date);
+    } else {
+      const month = document.getElementById('reportMonth').value;
+      if (!month) { Utils.showToast('Please select a month.', 'error'); return; }
+      const [year, mon] = month.split('-').map(Number);
+      renderMonthlyReport(year, mon);
+    }
+  }
+
+  function renderDailyReport(date) {
+    const bookings = DB.bookings.forDate(date);
+    const facilities = DB.facilities.active();
+    currentReportData = { type: 'daily', date, bookings };
+
+    const totalSlots   = facilities.reduce((s, f) => s + DB.schedules.getSlots(f.id, date).length, 0);
+    const confirmed    = bookings.filter(b => b.bookingStatus === 'confirmed').length;
+    const cancelled    = bookings.filter(b => b.bookingStatus === 'cancelled').length;
+    const utilPct      = totalSlots > 0 ? Math.round((confirmed / totalSlots) * 100) : 0;
+
+    const facRows = facilities.map(f => {
+      const slots  = DB.schedules.getSlots(f.id, date);
+      const fBk    = bookings.filter(b => b.facilityId === f.id && b.bookingStatus === 'confirmed');
+      const pct    = slots.length ? Math.round((fBk.length / slots.length) * 100) : 0;
+      return `<tr>
+        <td>${Utils.facilityIcon(f.type)} ${f.name}</td>
+        <td>${slots.length}</td>
+        <td>${fBk.length}</td>
+        <td>${slots.length - fBk.length}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:.5rem">
+            <div style="flex:1;background:var(--gray100);border-radius:999px;height:8px;overflow:hidden">
+              <div style="width:${pct}%;height:100%;background:#84A282;border-radius:999px"></div>
+            </div>
+            <span style="font-size:.8rem;font-weight:600;min-width:32px">${pct}%</span>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+
+    const bookingRows = bookings.length ? bookings.map(b => {
+      const fac = DB.facilities.byId(b.facilityId);
+      const usr = DB.users.byId(b.userId);
+      const stat = Utils.getBookingStatusAtRuntime(b);
+      return `<tr>
+        <td style="font-size:.82rem">${b.id}</td>
+        <td style="font-size:.85rem">${usr?.name || '—'} (${usr?.nim || ''})</td>
+        <td style="font-size:.85rem">${fac?.name || '—'}</td>
+        <td style="font-size:.85rem">${Utils.formatTime(b.startTime)}</td>
+        <td>${Utils.statusBadge(stat)}</td>
+      </tr>`;
+    }).join('') : `<tr class="empty-row"><td colspan="5">No bookings on this date.</td></tr>`;
+
+    document.getElementById('reportOutput').innerHTML = `
+      <div class="card" id="reportCard">
+        <div class="card-header" style="background:#4a6648;color:#fff;border-radius:var(--radius) var(--radius) 0 0">
+          <div>
+            <h3 style="color:#fff">Daily Report — ${Utils.formatDate(date)}</h3>
+            <p style="color:rgba(255,255,255,.7);margin:0;font-size:.82rem">Generated: ${Utils.formatDateTime(new Date().toISOString())}</p>
+          </div>
+          <div class="export-actions" style="display:flex;gap:.5rem">
+            <button class="btn btn-sm" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.3)" onclick="exportExcel()">📥 Excel</button>
+            <button class="btn btn-sm" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.3)" onclick="exportPDF()">🖨️ PDF</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="report-summary">
+            <div class="report-stat"><div class="rs-value">${bookings.length}</div><div class="rs-label">Total Bookings</div></div>
+            <div class="report-stat"><div class="rs-value" style="color:#84A282">${confirmed}</div><div class="rs-label">Confirmed</div></div>
+            <div class="report-stat"><div class="rs-value" style="color:var(--red500)">${cancelled}</div><div class="rs-label">Cancelled</div></div>
+            <div class="report-stat"><div class="rs-value">${totalSlots}</div><div class="rs-label">Total Slots</div></div>
+            <div class="report-stat"><div class="rs-value">${utilPct}%</div><div class="rs-label">Utilization</div></div>
+          </div>
+
+          <h4 style="margin:1.5rem 0 .8rem">Facility Summary</h4>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Facility</th><th>Total Slots</th><th>Booked</th><th>Available</th><th>Utilization</th></tr></thead>
+              <tbody>${facRows}</tbody>
+            </table>
+          </div>
+
+          <h4 style="margin:1.5rem 0 .8rem">Booking Detail</h4>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>User</th><th>Facility</th><th>Time</th><th>Status</th></tr></thead>
+              <tbody>${bookingRows}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderMonthlyReport(year, month) {
+    const bookings   = DB.bookings.forMonth(year, month);
+    const facilities = DB.facilities.active();
+    const monthLabel = new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    currentReportData = { type: 'monthly', year, month, bookings, label: monthLabel };
+
+    const confirmed = bookings.filter(b => b.bookingStatus === 'confirmed').length;
+    const cancelled = bookings.filter(b => b.bookingStatus === 'cancelled').length;
+
+    // Days in month
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const totalSlots  = facilities.reduce((acc, f) => {
+      let total = 0;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = `${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+        total += DB.schedules.getSlots(f.id, dateStr).length;
+      }
+      return acc + total;
+    }, 0);
+    const utilPct = totalSlots > 0 ? Math.round((confirmed / totalSlots) * 100) : 0;
+
+    // Per-facility summary
+    const facRows = facilities.map(f => {
+      const fBk     = bookings.filter(b => b.facilityId === f.id);
+      const fConf   = fBk.filter(b => b.bookingStatus === 'confirmed').length;
+      const fCancel = fBk.filter(b => b.bookingStatus === 'cancelled').length;
+      let facSlots  = 0;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = `${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+        facSlots += DB.schedules.getSlots(f.id, dateStr).length;
+      }
+      const pct = facSlots > 0 ? Math.round((fConf / facSlots) * 100) : 0;
+      return `<tr>
+        <td>${Utils.facilityIcon(f.type)} ${f.name}</td>
+        <td>${fBk.length}</td>
+        <td>${fConf}</td>
+        <td>${fCancel}</td>
+        <td>${facSlots}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:.5rem">
+            <div style="flex:1;background:var(--gray100);border-radius:999px;height:8px;overflow:hidden">
+              <div style="width:${pct}%;height:100%;background:#84A282;border-radius:999px"></div>
+            </div>
+            <span style="font-size:.8rem;font-weight:600;min-width:32px">${pct}%</span>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+
+    // Top 5 users
+    const userMap = {};
+    bookings.filter(b => b.bookingStatus === 'confirmed').forEach(b => { userMap[b.userId] = (userMap[b.userId] || 0) + 1; });
+    const topUsers = Object.entries(userMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const userRows = topUsers.map(([uid, count]) => {
+      const u = DB.users.byId(uid);
+      return `<tr><td>${u?.name || '—'}</td><td>${u?.nim || '—'}</td><td>${Utils.capitalize(u?.userType || '')}</td><td><strong>${count}</strong></td></tr>`;
+    }).join('') || `<tr class="empty-row"><td colspan="4">No data.</td></tr>`;
+
+    document.getElementById('reportOutput').innerHTML = `
+      <div class="card" id="reportCard">
+        <div class="card-header" style="background:#4a6648;color:#fff;border-radius:var(--radius) var(--radius) 0 0">
+          <div>
+            <h3 style="color:#fff">Monthly Report — ${monthLabel}</h3>
+            <p style="color:rgba(255,255,255,.7);margin:0;font-size:.82rem">Generated: ${Utils.formatDateTime(new Date().toISOString())}</p>
+          </div>
+          <div class="export-actions" style="display:flex;gap:.5rem">
+            <button class="btn btn-sm" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.3)" onclick="exportExcel()">📥 Excel</button>
+            <button class="btn btn-sm" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.3)" onclick="exportPDF()">🖨️ PDF</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="report-summary">
+            <div class="report-stat"><div class="rs-value">${bookings.length}</div><div class="rs-label">Total Bookings</div></div>
+            <div class="report-stat"><div class="rs-value" style="color:#84A282">${confirmed}</div><div class="rs-label">Confirmed</div></div>
+            <div class="report-stat"><div class="rs-value" style="color:var(--red500)">${cancelled}</div><div class="rs-label">Cancelled</div></div>
+            <div class="report-stat"><div class="rs-value">${totalSlots}</div><div class="rs-label">Total Slots</div></div>
+            <div class="report-stat"><div class="rs-value">${utilPct}%</div><div class="rs-label">Utilization</div></div>
+          </div>
+
+          <h4 style="margin:1.5rem 0 .8rem">Facility Utilization</h4>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Facility</th><th>Total Bookings</th><th>Confirmed</th><th>Cancelled</th><th>Total Slots</th><th>Utilization</th></tr></thead>
+              <tbody>${facRows}</tbody>
+            </table>
+          </div>
+
+          <h4 style="margin:1.5rem 0 .8rem">Top Users This Month</h4>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>NIM/ID</th><th>Role</th><th>Bookings</th></tr></thead>
+              <tbody>${userRows}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // ── Export to Excel ──────────────────────────────────────────────
+  function exportExcel() {
+    if (!currentReportData) return;
+    const { type, bookings } = currentReportData;
+    const label = type === 'daily' ? Utils.formatDate(currentReportData.date) : currentReportData.label;
+
+    const rows = bookings.map(b => {
+      const fac = DB.facilities.byId(b.facilityId);
+      const usr = DB.users.byId(b.userId);
+      return {
+        'Booking ID':    b.id,
+        'User Name':     usr?.name || '—',
+        'NIM/ID':        usr?.nim  || '—',
+        'Role':          Utils.capitalize(usr?.userType || ''),
+        'Facility':      fac?.name || '—',
+        'Type':          fac?.type || '—',
+        'Date':          b.bookingDate,
+        'Start Time':    b.startTime,
+        'End Time':      b.endTime,
+        'Status':        Utils.getBookingStatusAtRuntime(b),
+        'Created At':    b.createdAt ? new Date(b.createdAt).toLocaleString() : '—',
+        'Cancelled At':  b.cancelledAt ? new Date(b.cancelledAt).toLocaleString() : '—',
+      };
+    });
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, type === 'daily' ? 'Daily Report' : 'Monthly Report');
+
+    // Auto-width
+    const colWidths = Object.keys(rows[0] || {}).map(k => ({ wch: Math.max(k.length, 14) }));
+    ws['!cols'] = colWidths;
+
+    XLSX.writeFile(wb, `BINUS_Sport_Report_${label.replace(/\s/g,'_')}.xlsx`);
+    Utils.showToast('Excel file downloaded.', 'success');
+  }
+
+  // ── Export to PDF (browser print) ───────────────────────────────
+  function exportPDF() {
+    if (!currentReportData) return;
+    window.print();
+  }
+</script>
+</body>
+</html>
